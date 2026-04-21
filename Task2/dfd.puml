@@ -1,0 +1,48 @@
+@startuml
+title DFD - домены и потоки данных Будущее 2.0
+
+left to right direction
+
+actor "Бизнес-пользователь" as user
+actor "Аналитик" as analyst
+
+rectangle "Клиники" as clinic
+rectangle "Медицинский контур" as medical
+rectangle "ИИ-сервисы" as ai
+rectangle "Финтех" as fintech
+rectangle "Партнеры\nфарма и оборудование" as partners
+rectangle "Legacy DWH и ESB" as legacy
+
+rectangle "Интеграционный слой\nAPI / Kafka / CDC" as integration
+database "Платформа данных\nLakehouse и витрины" as data_platform
+rectangle "Каталог и качество данных" as catalog
+rectangle "BI и портал\nсамообслуживания" as bi
+rectangle "IAM и политики доступа" as iam
+
+clinic --> integration : F1 визиты, услуги,\nсчета, расписания
+fintech --> integration : F5 платежи, счета,\nкредиты, выписки
+partners --> integration : F8 каталоги, поставки,\nстатусы устройств
+legacy --> integration : F9 исторические данные\nи справочники
+
+integration --> data_platform : события, CDC,\ndata products
+data_platform --> catalog : метаданные,\nкачество, lineage
+catalog --> bi : доступные датасеты\nи описания
+data_platform --> bi : витрины и KPI
+
+bi --> user : F10 отчеты\nи дашборды
+bi --> analyst : датасеты\nи SQL-доступ
+
+clinic --> fintech : F6 счета за услуги
+fintech --> clinic : F7 статусы оплат
+
+medical --> ai : F2 медицинские данные\nдля диагностики
+ai --> medical : F3 результаты ИИ
+ai --> integration : F4 агрегированные\nметрики качества
+
+medical -[#red,dashed]-> integration : запрещено передавать\nмедкарты и исследования\nв общую аналитику
+
+iam --> integration : сервисные доступы
+iam --> data_platform : политики доступа
+iam --> bi : SSO и роли
+
+@enduml
