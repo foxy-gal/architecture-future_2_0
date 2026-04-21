@@ -1,6 +1,6 @@
 # Task4
 
-Короткий Terraform-стенд для Yandex Cloud: сеть, подсеть и одна VM с `nginx`.
+Простой Terraform-стенд для Yandex Cloud: сеть, подсеть и одна VM с `nginx`.
 
 ## Файлы
 
