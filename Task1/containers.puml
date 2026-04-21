@@ -1,0 +1,103 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+title Будущее 2.0 - целевая контейнерная архитектура платформы данных через год
+
+Person(businessUser, "Бизнес-пользователь", "Строит отчеты и получает показатели в рамках своих прав")
+Person(analyst, "Аналитик данных", "Готовит датасеты, семантические модели и дашборды")
+Person(dataSteward, "Data steward", "Отвечает за качество, каталог и описание доменных data products")
+Person(securityOfficer, "ИБ и комплаенс", "Управляет политиками доступа, аудитом и классификацией данных")
+
+System_Ext(clinicDomain, "Домен клиник", "Операционные системы клиник. Медицинские карты, истории болезней и результаты исследований остаются в медицинском контуре")
+System_Ext(aiDomain, "Домен ИИ", "ИИ-сервисы на Python для медицинских сценариев в защищенном контуре")
+System_Ext(fintechDomain, "Домен финтеха", "Финтех-сервисы на Golang/Java, банковские данные, счета, кредиты, платежи")
+System_Ext(partnerDomains, "Новые партнерские домены", "Фармацевтика и производитель медицинской электроники")
+
+System_Boundary(platform, "Целевая платформа данных «Будущее 2.0»") {
+    System_Boundary(selfService, "Домен самообслуживания и BI") {
+        Container(portal, "Портал самообслуживания", "React", "Единая точка доступа к отчетам, датасетам и конструктору срезов")
+        Container(reportApi, "Report API", "Python/FastAPI", "Бизнес-API портала, управление запросами, сохраненными отчетами и правами на уровне датасетов")
+        Container(semanticLayer, "Семантический слой", "dbt metrics / Superset semantic layer", "Единые определения KPI, метрик и измерений для доменов")
+        Container(bi, "BI-платформа", "Apache Superset / Power BI transition", "Дашборды и визуализации поверх lakehouse")
+        ContainerDb(portalDb, "База портала", "PostgreSQL", "Пользовательские настройки, сохраненные отчеты и метаданные портала")
+        Container(cache, "Кэш отчетов", "Redis", "Кэширует частые запросы и тяжелые результаты")
+    }
+
+    System_Boundary(integration, "Интеграция и обработка") {
+        Container(apiGateway, "API Gateway", "Kong", "Единая точка входа для API, rate limit, проверка токенов и маршрутизация")
+        ContainerQueue(kafka, "Event streaming", "Apache Kafka", "События доменов, CDC и асинхронная интеграция без новой логики в DWH")
+        Container(airflow, "Оркестратор пайплайнов", "Apache Airflow", "Планирует ingestion, batch-пайплайны, проверки качества и публикацию витрин")
+        Container(connect, "Коннекторы данных", "Kafka Connect / Debezium / S3 connectors", "Забирают CDC, API и файловые выгрузки из доменов и legacy")
+    }
+
+    System_Boundary(lakehouse, "Lakehouse и витрины") {
+        ContainerDb(objectStorage, "Объектное хранилище", "S3-compatible / MinIO", "Raw, curated и mart-зоны в Parquet/Iceberg")
+        Container(catalog, "Каталог и lineage", "DataHub / OpenMetadata", "Каталог data products, владельцы, классификация, lineage и SLA")
+        Container(tableFormat, "Метаданные таблиц", "Apache Iceberg / Nessie", "Версионирование, схемы и транзакционность таблиц")
+        Container(queryEngine, "SQL query engine", "Dremio / Trino", "Интерактивные SQL-запросы, федерация источников и ускорение аналитики")
+        Container(dataQuality, "Контроль качества", "Great Expectations", "Проверки полноты, свежести, уникальности и бизнес-правил данных")
+    }
+
+    System_Boundary(governance, "Безопасность и управление доступом") {
+        Container(iam, "IAM/SSO", "Keycloak / OIDC", "Аутентификация, RBAC/ABAC и единый SSO")
+        Container(policy, "Policy enforcement", "OPA / Ranger", "Политики доступа к датасетам, строкам, колонкам и чувствительным данным")
+        Container(audit, "Аудит и мониторинг", "OpenTelemetry / Prometheus / ELK", "Логи доступа, метрики пайплайнов, алерты и SLO")
+    }
+
+    System_Boundary(legacy, "Legacy-контур на период миграции") {
+        ContainerDb(legacyDwh, "Legacy DWH", "Microsoft SQL Server 2008", "Историческое хранилище и существующая бизнес-логика, новая логика сюда не добавляется")
+        Container(legacyBus, "Legacy ESB", "Apache Camel", "Старая интеграционная шина, используется как адаптер во время миграции")
+        Container(legacyBi, "Legacy BI / PowerBuilder", "Power BI / PowerBuilder", "Существующие отчеты и интерфейсы, выводятся из эксплуатации поэтапно")
+    }
+}
+
+Rel(businessUser, portal, "Конструирует отчеты и смотрит KPI", "HTTPS/SSO")
+Rel(analyst, bi, "Создает дашборды и исследует данные", "HTTPS/SQL")
+Rel(analyst, semanticLayer, "Описывает метрики и измерения", "Git/UI")
+Rel(dataSteward, catalog, "Публикует описание data products и владельцев", "UI/API")
+Rel(securityOfficer, iam, "Управляет пользователями и ролями", "OIDC/Admin UI")
+Rel(securityOfficer, policy, "Настраивает политики доступа и маскирование", "Policy as code")
+
+Rel(portal, iam, "Получает SSO-токены", "OIDC")
+Rel(portal, reportApi, "Отправляет запросы на отчеты", "REST")
+Rel(reportApi, policy, "Проверяет права на датасеты и поля", "REST/OPA")
+Rel(reportApi, portalDb, "Хранит настройки и сохраненные отчеты", "SQL")
+Rel(reportApi, cache, "Читает и обновляет кэш результатов", "Redis")
+Rel(reportApi, semanticLayer, "Получает определения метрик", "REST/SQL")
+Rel(reportApi, queryEngine, "Выполняет аналитические запросы", "SQL")
+Rel(bi, semanticLayer, "Использует единые KPI", "SQL/API")
+Rel(bi, queryEngine, "Читает витрины и модели", "SQL")
+
+Rel(clinicDomain, apiGateway, "Передает разрешенные операционные данные без медицинских карт и результатов исследований", "API")
+Rel(clinicDomain, kafka, "Публикует события посещений, счетов, персонала и инвентаризации", "Kafka")
+Rel(fintechDomain, kafka, "Публикует события счетов, кредитов, платежей и выписок", "Kafka")
+Rel(fintechDomain, apiGateway, "Предоставляет доменные API", "REST/gRPC")
+Rel(aiDomain, kafka, "Публикует только агрегированные метрики работы ИИ-сервисов", "Kafka")
+Rel(partnerDomains, apiGateway, "Подключаются по контрактам API", "REST/gRPC")
+Rel(partnerDomains, kafka, "Публикуют события и справочники", "Kafka")
+
+Rel(apiGateway, iam, "Проверяет токены и сервисные роли", "OIDC/OAuth2")
+Rel(apiGateway, reportApi, "Маршрутизирует запросы портала и доменов", "REST")
+Rel(kafka, connect, "Передает события и CDC", "Kafka topics")
+Rel(connect, objectStorage, "Записывает raw-данные", "S3 API")
+Rel(airflow, kafka, "Запускает потоковые и batch-пайплайны", "Kafka consumer")
+Rel(airflow, objectStorage, "Преобразует raw в curated и marts", "S3 API")
+Rel(airflow, dataQuality, "Запускает проверки качества", "Python")
+Rel(airflow, catalog, "Публикует lineage, SLA и владельцев", "API")
+Rel(airflow, tableFormat, "Обновляет версии таблиц и схемы", "REST")
+
+Rel(queryEngine, objectStorage, "Читает Parquet/Iceberg-таблицы", "S3 API")
+Rel(queryEngine, tableFormat, "Получает схемы и версии", "REST")
+Rel(queryEngine, catalog, "Показывает метаданные и lineage", "API")
+Rel(policy, queryEngine, "Применяет политики на уровне строк и колонок", "Plugin/API")
+Rel(audit, kafka, "Собирает метрики брокеров и lag", "JMX/OpenTelemetry")
+Rel(audit, airflow, "Собирает статусы пайплайнов", "OpenTelemetry")
+Rel(audit, queryEngine, "Собирает метрики запросов и аудит доступа", "OpenTelemetry/Logs")
+
+Rel(legacyDwh, connect, "Отдает исторические данные и CDC", "JDBC/Debezium")
+Rel(legacyBus, kafka, "Публикует события legacy-систем в новую шину", "Camel/Kafka")
+Rel(legacyBi, queryEngine, "Получает новые витрины во время миграции отчетов", "SQL")
+Rel(legacyBi, legacyDwh, "Использует старые отчеты до вывода из эксплуатации", "SQL")
+
+SHOW_LEGEND()
+@enduml
